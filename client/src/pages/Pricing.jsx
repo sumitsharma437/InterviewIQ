@@ -3,9 +3,24 @@ import { FaArrowLeft, FaCheckCircle } from 'react-icons/fa'
 import { useNavigate } from 'react-router-dom'
 import { motion } from "motion/react";
 import axios from 'axios';
-import { ServerUrl } from '../App';
+import { ServerUrl } from '../config';
 import { useDispatch } from 'react-redux';
 import { setUserData } from '../redux/userSlice';
+
+const loadRazorpay = () => new Promise((resolve, reject) => {
+  if (window.Razorpay) {
+    resolve()
+    return
+  }
+
+  const script = document.createElement("script")
+  script.src = "https://checkout.razorpay.com/v1/checkout.js"
+  script.async = true
+  script.onload = () => resolve()
+  script.onerror = () => reject(new Error("Unable to load the payment provider."))
+  document.body.appendChild(script)
+})
+
 function Pricing() {
   const navigate = useNavigate()
   const [selectedPlan, setSelectedPlan] = useState("free");
@@ -21,9 +36,9 @@ function Pricing() {
       description: "Perfect for beginners starting interview preparation.",
       features: [
         "100 AI Interview Credits",
-        "Basic Performance Report",
+        "AI-generated answer feedback",
         "Voice Interview Access",
-        "Limited History Tracking",
+        "Interview History",
       ],
       default: true,
     },
@@ -35,9 +50,9 @@ function Pricing() {
       description: "Great for focused practice and skill improvement.",
       features: [
         "150 AI Interview Credits",
-        "Detailed Feedback",
-        "Performance Analytics",
-        "Full Interview History",
+        "Detailed Performance Report",
+        "Downloadable PDF Report",
+        "Interview History",
       ],
     },
     {
@@ -48,11 +63,11 @@ function Pricing() {
       description: "Best value for serious job preparation.",
       features: [
         "650 AI Interview Credits",
-        "Advanced AI Feedback",
-        "Skill Trend Analysis",
-        "Priority AI Processing",
+        "AI-generated answer feedback",
+        "Question-by-question score chart",
+        "Downloadable PDF Report",
       ],
-      badge: "Best Value",
+      badge: "More Credits",
     },
   ];
 
@@ -61,20 +76,18 @@ function Pricing() {
   const handlePayment = async (plan) => {
     try {
       setLoadingPlan(plan.id)
+      const key = import.meta.env.VITE_RAZORPAY_KEY_ID
+      if (!key) {
+        throw new Error("Payments are not configured for this deployment.")
+      }
+      await loadRazorpay()
 
-      const amount =  
-      plan.id === "basic" ? 100 :
-      plan.id === "pro" ? 500 : 0;
-
-      const result = await axios.post(ServerUrl + "/api/payment/order" , {
+      const result = await axios.post(ServerUrl + "/api/payment/order", {
         planId: plan.id,
-        amount: amount,
-        credits: plan.credits,
-      },{withCredentials:true})
-      
+      }, { withCredentials: true })
 
       const options = {
-      key: import.meta.env.VITE_RAZORPAY_KEY_ID,
+      key,
       amount: result.data.amount,
       currency: "INR",
       name: "InterviewIQ.AI",
@@ -82,12 +95,16 @@ function Pricing() {
       order_id: result.data.id,
 
       handler:async function (response) {
-        const verifypay = await axios.post(ServerUrl + "/api/payment/verify" ,response , {withCredentials:true})
-        dispatch(setUserData(verifypay.data.user))
-
-          alert("Payment Successful 🎉 Credits Added!");
+        try {
+          const verifypay = await axios.post(ServerUrl + "/api/payment/verify", response, { withCredentials: true })
+          dispatch(setUserData(verifypay.data.user))
+          alert("Payment successful. Credits added.")
           navigate("/")
-
+        } catch (error) {
+          alert(error.response?.data?.message || "Payment verification failed. Contact support before trying again.")
+        } finally {
+          setLoadingPlan(null)
+        }
       },
       theme:{
         color: "#10b981",
@@ -96,11 +113,14 @@ function Pricing() {
       }
 
       const rzp = new window.Razorpay(options)
+      rzp.on("payment.failed", (response) => {
+        alert(response.error?.description || "Payment failed. Please try again.")
+      })
       rzp.open()
 
       setLoadingPlan(null);
     } catch (error) {
-     console.log(error)
+     alert(error.response?.data?.message || error.message || "Unable to start payment.")
      setLoadingPlan(null);
     }
   }

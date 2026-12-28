@@ -1,14 +1,11 @@
-import React from 'react'
 import maleVideo from "../assets/videos/male-ai.mp4"
 import femaleVideo from "../assets/videos/female-ai.mp4"
 import Timer from './Timer'
 import { motion } from "motion/react"
 import { FaMicrophone, FaMicrophoneSlash } from "react-icons/fa";
-import { useState } from 'react'
-import { useRef } from 'react'
-import { useEffect } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import axios from "axios"
-import { ServerUrl } from '../App'
+import { ServerUrl } from '../config'
 import { BsArrowRight } from 'react-icons/bs'
 
 function Step2Interview({ interviewData, onFinish }) {
@@ -32,13 +29,40 @@ function Step2Interview({ interviewData, onFinish }) {
 
 
   const videoRef = useRef(null);
+  const isAIPlayingRef = useRef(false)
+  const isMicOnRef = useRef(true)
 
   const currentQuestion = questions[currentIndex];
+  const timeLimit = currentQuestion?.timeLimit || 60
+
+  const startMic = useCallback(() => {
+    if (!recognitionRef.current || isAIPlayingRef.current) return
+    try {
+      recognitionRef.current.start()
+    } catch (error) {
+      if (error.name !== "InvalidStateError") {
+        console.error("Speech recognition could not start:", error.message)
+      }
+    }
+  }, [])
+
+  const stopMic = useCallback(() => {
+    try {
+      recognitionRef.current?.stop()
+    } catch (error) {
+      if (error.name !== "InvalidStateError") {
+        console.error("Speech recognition could not stop:", error.message)
+      }
+    }
+  }, [])
 
 
   useEffect(() => {
+    const speechSynthesis = window.speechSynthesis
+    if (!speechSynthesis) return undefined
+
     const loadVoices = () => {
-      const voices = window.speechSynthesis.getVoices();
+      const voices = speechSynthesis.getVoices();
       if (!voices.length) return;
 
       // Try known female voices first
@@ -75,7 +99,12 @@ function Step2Interview({ interviewData, onFinish }) {
     };
 
     loadVoices();
-    window.speechSynthesis.onvoiceschanged = loadVoices;
+    speechSynthesis.onvoiceschanged = loadVoices;
+    return () => {
+      if (speechSynthesis.onvoiceschanged === loadVoices) {
+        speechSynthesis.onvoiceschanged = null
+      }
+    }
 
   }, [])
 
@@ -83,7 +112,7 @@ function Step2Interview({ interviewData, onFinish }) {
 
 
   /* ---------------- SPEAK FUNCTION ---------------- */
-  const speakText = (text) => {
+  const speakText = useCallback((text) => {
     return new Promise((resolve) => {
       if (!window.speechSynthesis || !selectedVoice) {
         resolve();
@@ -107,6 +136,7 @@ function Step2Interview({ interviewData, onFinish }) {
       utterance.volume = 1;
 
       utterance.onstart = () => {
+        isAIPlayingRef.current = true
         setIsAIPlaying(true);
         stopMic()
         videoRef.current?.play();
@@ -115,64 +145,59 @@ function Step2Interview({ interviewData, onFinish }) {
 
       utterance.onend = () => {
         videoRef.current?.pause();
-        videoRef.current.currentTime = 0;
+        if (videoRef.current) videoRef.current.currentTime = 0
+        isAIPlayingRef.current = false
         setIsAIPlaying(false);
 
-
-
-        if (isMicOn) {
-          startMic();
-        }
+        if (isMicOnRef.current) startMic()
         setTimeout(() => {
           setSubtitle("");
           resolve();
         }, 300);
       };
 
+      utterance.onerror = () => {
+        isAIPlayingRef.current = false
+        setIsAIPlaying(false)
+        if (isMicOnRef.current) startMic()
+        resolve()
+      }
 
       setSubtitle(text);
 
       window.speechSynthesis.speak(utterance);
     });
-  };
+  }, [selectedVoice, startMic, stopMic])
 
 
   useEffect(() => {
     if (!selectedVoice) {
       return;
     }
+    let cancelled = false
     const runIntro = async () => {
       if (isIntroPhase) {
-        await speakText(
-          `Hi ${userName}, it's great to meet you today. I hope you're feeling confident and ready.`
-        );
-
-        await speakText(
-          "I'll ask you a few questions. Just answer naturally, and take your time. Let's begin."
-        );
-
-        setIsIntroPhase(false)
+        await speakText(`Hi ${userName}, it's great to meet you today. I hope you're feeling confident and ready.`)
+        if (cancelled) return
+        await speakText("I'll ask you a few questions. Just answer naturally, and take your time. Let's begin.")
+        if (!cancelled) setIsIntroPhase(false)
       } else if (currentQuestion) {
-        await new Promise(r => setTimeout(r, 800));
-
-        // If last question (hard level)
+        await new Promise((resolve) => setTimeout(resolve, 800))
+        if (cancelled) return
         if (currentIndex === questions.length - 1) {
-          await speakText("Alright, this one might be a bit more challenging.");
+          await speakText("Alright, this one might be a bit more challenging.")
+          if (cancelled) return
         }
-
-        await speakText(currentQuestion.question);
-
-        if (isMicOn) {
-          startMic();
-        }
+        await speakText(currentQuestion.question)
+        if (!cancelled && isMicOnRef.current) startMic()
       }
-
     }
 
     runIntro()
-
-
-  }, [selectedVoice, isIntroPhase, currentIndex])
+    return () => {
+      cancelled = true
+    }
+  }, [selectedVoice, isIntroPhase, currentIndex, currentQuestion, questions.length, speakText, startMic, userName])
 
 
 
@@ -193,19 +218,14 @@ function Step2Interview({ interviewData, onFinish }) {
 
     return () => clearInterval(timer)
 
-  }, [isIntroPhase, currentIndex])
-
-  useEffect(() => {
-  if (!isIntroPhase && currentQuestion) {
-    setTimeLeft(currentQuestion.timeLimit || 60);
-  }
-}, [currentIndex]);
+  }, [isIntroPhase, currentIndex, timeLimit, currentQuestion])
 
 
   useEffect(() => {
-    if (!("webkitSpeechRecognition" in window)) return;
+    const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition
+    if (!SpeechRecognition) return;
 
-    const recognition = new window.webkitSpeechRecognition();
+    const recognition = new SpeechRecognition();
     recognition.lang = "en-US";
     recognition.continuous = true;
     recognition.interimResults = false;
@@ -222,30 +242,18 @@ function Step2Interview({ interviewData, onFinish }) {
   }, []);
 
 
-  const startMic = () => {
-    if (recognitionRef.current && !isAIPlaying) {
-      try {
-        recognitionRef.current.start();
-      } catch { }
-    }
-  };
-
-  const stopMic = () => {
-    if (recognitionRef.current) {
-      recognitionRef.current.stop();
-    }
-  };
   const toggleMic = () => {
     if (isMicOn) {
       stopMic();
     } else {
       startMic();
     }
-    setIsMicOn(!isMicOn);
+    isMicOnRef.current = !isMicOn
+    setIsMicOn(isMicOnRef.current);
   };
 
 
-  const submitAnswer = async () => {
+  const submitAnswer = useCallback(async () => {
     if (isSubmitting) return;
     stopMic()
     setIsSubmitting(true)
@@ -263,10 +271,10 @@ function Step2Interview({ interviewData, onFinish }) {
       speakText(result.data.feedback)
       setIsSubmitting(false)
     } catch (error) {
-console.log(error)
-setIsSubmitting(false)
+      console.error("Answer submission failed:", error.message)
+      setIsSubmitting(false)
     }
-  }
+  }, [answer, currentIndex, currentQuestion, interviewId, isSubmitting, speakText, stopMic, timeLeft])
 
   const handleNext =async () => {
     setAnswer("");
@@ -279,7 +287,9 @@ setIsSubmitting(false)
 
     await speakText("Alright, let's move to the next question.");
 
-    setCurrentIndex(currentIndex + 1);
+    const nextIndex = currentIndex + 1
+    setTimeLeft(questions[nextIndex]?.timeLimit || 60)
+    setCurrentIndex(nextIndex);
     setTimeout(() => {
       if (isMicOn) startMic();
     }, 500);
@@ -289,6 +299,7 @@ setIsSubmitting(false)
 
   const finishInterview = async () => {
     stopMic()
+    isMicOnRef.current = false
     setIsMicOn(false)
     try {
       const result = await axios.post(ServerUrl+ "/api/interview/finish" , { interviewId} , {withCredentials:true})
@@ -306,9 +317,13 @@ setIsSubmitting(false)
     if (!currentQuestion) return;
 
     if (timeLeft === 0 && !isSubmitting && !feedback) {
-      submitAnswer()
+       const submissionTimer = setTimeout(() => {
+         void submitAnswer()
+       }, 0)
+       return () => clearTimeout(submissionTimer)
     }
-  }, [timeLeft]);
+     return undefined
+  }, [timeLeft, isIntroPhase, currentQuestion, isSubmitting, feedback, submitAnswer]);
 
   useEffect(() => {
     return () => {
@@ -317,7 +332,7 @@ setIsSubmitting(false)
         recognitionRef.current.abort();
       }
 
-      window.speechSynthesis.cancel();
+      window.speechSynthesis?.cancel();
     };
   }, []);
 

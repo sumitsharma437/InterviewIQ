@@ -1,13 +1,14 @@
 import jwt from "jsonwebtoken"
 
-const genToken = async (userId) => {
-    try {
-        const token = jwt.sign({userId} , process.env.JWT_SECRET , {expiresIn:"7d"})
-return token
-    } catch (error) {
-        console.log(error)
+const genToken = (userId) => {
+    if (!process.env.JWT_SECRET || process.env.JWT_SECRET.length < 32) {
+        throw new Error("JWT_SECRET must be configured with at least 32 characters.")
     }
 
+    return jwt.sign({ userId: userId.toString() }, process.env.JWT_SECRET, {
+        algorithm: "HS256",
+        expiresIn: "7d",
+    })
 }
 
 export default genToken

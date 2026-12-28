@@ -1,4 +1,4 @@
-import React from 'react'
+import { useState } from 'react'
 import { BsRobot } from "react-icons/bs";
 import { IoSparkles } from "react-icons/io5";
 import { motion } from "motion/react"
@@ -6,31 +6,29 @@ import { FcGoogle } from "react-icons/fc";
 import { signInWithPopup } from 'firebase/auth';
 import { auth, provider } from '../utils/firebase';
 import axios from 'axios';
-import { ServerUrl } from '../App';
+import { ServerUrl } from '../config';
 import { useDispatch } from 'react-redux';
 import { setUserData } from '../redux/userSlice';
 function Auth({isModel = false}) {
     const dispatch = useDispatch()
-
-    const [authLoading, setAuthLoading] = React.useState(false)
+    const [authLoading, setAuthLoading] = useState(false)
+    const [authError, setAuthError] = useState("")
+    const showDemoLogin = import.meta.env.VITE_DEMO_AUTH_ENABLED === "true"
 
     const handleGoogleAuth = async () => {
         try {
             setAuthLoading(true)
-            const response = await signInWithPopup(auth,provider)
-            let User = response.user
-            let name = User.displayName
-            let email = User.email
-            const result = await axios.post(ServerUrl + "/api/auth/google" , {name , email} , {withCredentials:true})
-            if (result.data?.token) {
-                localStorage.setItem("interviewiq_token", result.data.token)
+            setAuthError("")
+            if (!auth) {
+                throw new Error("Google sign-in is not configured for this deployment.")
             }
-            localStorage.setItem("interviewiq_user", JSON.stringify(result.data))
+            const response = await signInWithPopup(auth,provider)
+            const idToken = await response.user.getIdToken()
+            const result = await axios.post(ServerUrl + "/api/auth/google", { idToken }, { withCredentials: true })
             dispatch(setUserData(result.data))
         } catch (error) {
             console.error(error)
-            alert("Google Sign-In Notice: " + (error.message || "Failed to sign in. Please try 1-Click Demo Login."))
-              dispatch(setUserData(null))
+            setAuthError(error.response?.data?.message || error.message || "Failed to sign in.")
         } finally {
             setAuthLoading(false)
         }
@@ -39,17 +37,12 @@ function Auth({isModel = false}) {
     const handleDemoAuth = async () => {
         try {
             setAuthLoading(true)
-            const name = "Demo Candidate"
-            const email = "candidate@interviewiq.com"
-            const result = await axios.post(ServerUrl + "/api/auth/google" , {name , email} , {withCredentials:true})
-            if (result.data?.token) {
-                localStorage.setItem("interviewiq_token", result.data.token)
-            }
-            localStorage.setItem("interviewiq_user", JSON.stringify(result.data))
+            setAuthError("")
+            const result = await axios.post(ServerUrl + "/api/auth/demo", {}, { withCredentials: true })
             dispatch(setUserData(result.data))
         } catch (error) {
             console.error(error)
-            alert("Demo Login failed: " + (error.response?.data?.message || error.message))
+            setAuthError(error.response?.data?.message || error.message || "Demo sign-in failed.")
         } finally {
             setAuthLoading(false)
         }
@@ -87,7 +80,7 @@ function Auth({isModel = false}) {
 
             <p className='text-gray-500 text-center text-sm md:text-base leading-relaxed mb-8'>
                 Sign in to start AI-powered mock interviews,
-        track your progress, and unlock detailed performance insights.
+        review completed interview feedback, and save your interview history.
             </p>
 
 
@@ -102,21 +95,26 @@ function Auth({isModel = false}) {
                     {authLoading ? "Signing in..." : "Continue with Google"}
                 </motion.button>
 
-                <div className='flex items-center my-1'>
-                    <div className='flex-grow border-t border-gray-200'></div>
-                    <span className='px-3 text-xs text-gray-400 font-medium uppercase'>or</span>
-                    <div className='flex-grow border-t border-gray-200'></div>
-                </div>
+                {showDemoLogin && (
+                    <>
+                        <div className='flex items-center my-1'>
+                            <div className='flex-grow border-t border-gray-200'></div>
+                            <span className='px-3 text-xs text-gray-400 font-medium uppercase'>or</span>
+                            <div className='flex-grow border-t border-gray-200'></div>
+                        </div>
 
-                <motion.button 
-                onClick={handleDemoAuth}
-                disabled={authLoading}
-                whileHover={{opacity:0.95 , scale:1.02}}
-                whileTap={{opacity:1 , scale:0.98}}
-                className='w-full flex items-center justify-center gap-2 py-3 bg-green-600 hover:bg-green-700 text-white font-medium rounded-full shadow-md transition disabled:opacity-50 cursor-pointer'>
-                    <IoSparkles size={18}/>
-                    {authLoading ? "Signing in..." : "Instant Demo Login (1-Click)"}
-                </motion.button>
+                        <motion.button
+                            onClick={handleDemoAuth}
+                            disabled={authLoading}
+                            whileHover={{opacity:0.95 , scale:1.02}}
+                            whileTap={{opacity:1 , scale:0.98}}
+                            className='w-full flex items-center justify-center gap-2 py-3 bg-green-600 hover:bg-green-700 text-white font-medium rounded-full shadow-md transition disabled:opacity-50 cursor-pointer'>
+                            <IoSparkles size={18}/>
+                            {authLoading ? "Signing in..." : "Instant Demo Login"}
+                        </motion.button>
+                    </>
+                )}
+                {authError && <p role="alert" className="text-sm text-red-600 text-center">{authError}</p>}
             </div>
         </motion.div>
 

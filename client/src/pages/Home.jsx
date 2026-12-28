@@ -66,8 +66,8 @@ function Home() {
               animate={{ opacity: 1 }}
               transition={{ duration: 0.8 }}
               className='text-gray-500 mt-6 max-w-2xl mx-auto text-lg'>
-              Role-based mock interviews with smart follow-ups,
-              adaptive difficulty and real-time performance evaluation.
+              Practice role-based HR and technical interviews, answer timed
+              questions, and review AI-generated feedback on your responses.
 
             </motion.p>
 
@@ -111,19 +111,19 @@ function Home() {
                   icon: <BsRobot size={24} />,
                   step: "STEP 1",
                   title: "Role & Experience Selection",
-                  desc: "AI adjusts difficulty based on selected job role."
+                  desc: "Questions are tailored to your role, experience, and interview mode."
                 },
                 {
                   icon: <BsMic size={24} />,
                   step: "STEP 2",
                   title: "Smart Voice Interview",
-                  desc: "Dynamic follow-up questions based on your answers."
+                  desc: "Answer generated questions with speech or typed responses."
                 },
                 {
                   icon: <BsClock size={24} />,
                   step: "STEP 3",
                   title: "Timer Based Simulation",
-                  desc: "Real interview pressure with time tracking."
+                  desc: "Answer each question within its configured time limit."
                 }
               ].map((item, index) => (
                 <motion.div key={index}
@@ -174,7 +174,7 @@ function Home() {
                     image: evalImg,
                     icon: <BsBarChart size={20} />,
                     title: "AI Answer Evaluation",
-                    desc: "Scores communication, technical accuracy and confidence."
+                    desc: "Reviews confidence, communication, and correctness."
                   },
                   {
                     image: resumeImg,
@@ -186,13 +186,13 @@ function Home() {
                     image: pdfImg,
                     icon: <BsFileEarmarkText size={20} />,
                     title: "Downloadable PDF Report",
-                    desc: "Detailed strengths, weaknesses and improvement insights."
+                    desc: "Download your score summary, question feedback, and practice advice."
                   },
                   {
                     image: analyticsImg,
                     icon: <BsBarChart size={20} />,
                     title: "History & Analytics",
-                    desc: "Track progress with performance graphs and topic analysis."
+                    desc: "Review scores and feedback from your completed interviews."
                   }
                 ].map((item, index) => (
                   <motion.div key={index}
@@ -203,7 +203,7 @@ function Home() {
                     className='bg-white border border-gray-200 rounded-3xl p-8 shadow-sm hover:shadow-xl transition-all'>
                     <div className='flex flex-col md:flex-row items-center gap-8'>
                       <div className='w-full md:w-1/2 flex justify-center'>
-                        <img src={item.image} alt={item.title} className='w-full h-auto object-contain max-h-64' />
+                        <img src={item.image} alt={item.title} loading="lazy" className='w-full h-auto object-contain max-h-64' />
                       </div>
 
                       <div className='w-full md:w-1/2'>
@@ -252,8 +252,8 @@ function Home() {
 
                   {
                     img: confidenceImg,
-                    title: "Confidence Detection",
-                    desc: "Basic tone and voice analysis insights."
+                    title: "Answer Feedback",
+                    desc: "Review AI feedback on clarity, communication, and correctness."
                   },
                   {
                     img: creditImg,
@@ -284,6 +284,7 @@ function Home() {
                         <img
                           src={mode.img}
                           alt={mode.title}
+                          loading="lazy"
                           className="w-28 h-28 object-contain"
                         />
                       </div>
