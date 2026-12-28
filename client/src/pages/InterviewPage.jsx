@@ -1,19 +1,21 @@
-import React from 'react'
-import { useState } from 'react'
+import { lazy, Suspense, useState } from 'react'
 import Step1SetUp from '../components/Step1SetUp'
 import Step2Interview from '../components/Step2Interview'
-import Step3Report from '../components/Step3Report'
+import Workspace from '../components/Workspace'
+import { LoadingCards } from '../components/ui'
+
+const Step3Report = lazy(() => import('../components/Step3Report'))
 
 function InterviewPage() {
     const [step,setStep] = useState(1)
     const [interviewData,setInterviewData] = useState(null)
 
   return (
-    <div className='min-h-screen bg-gray-50'>
+    <>
         {step===1 && (
-            <Step1SetUp onStart={(data)=>{
+            <Workspace><Step1SetUp onStart={(data)=>{
                 setInterviewData(data);
-            setStep(2)}}/>
+            setStep(2)}}/></Workspace>
         )}
 
          {step===2 && (
@@ -25,11 +27,11 @@ function InterviewPage() {
         )}
 
           {step===3 && (
-            <Step3Report report={interviewData}/>
+            <Workspace><Suspense fallback={<LoadingCards label="Loading interview report" />}><Step3Report report={interviewData}/></Suspense></Workspace>
         )}
 
       
-    </div>
+    </>
   )
 }
 

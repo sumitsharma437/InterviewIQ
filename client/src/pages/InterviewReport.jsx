@@ -1,39 +1,43 @@
-import React, { useEffect, useState } from 'react'
-import { useParams } from 'react-router-dom'
-import axios from "axios"
-import { ServerUrl } from '../config';
-import Step3Report from '../components/Step3Report';
-function InterviewReport() {
-  const {id} = useParams()
-  const [report,setReport] = useState(null);
-   
-  useEffect(()=>{
-    const fetchReport = async () => {
-      try {
-        const result = await axios.get(ServerUrl + "/api/interview/report/" + id , {withCredentials:true})
+import { lazy, Suspense, useEffect, useState } from 'react'
+import { Link, useParams } from 'react-router-dom'
+import { CircleAlert } from 'lucide-react'
+import axios from 'axios'
+import { ServerUrl } from '../utils/api'
+import Workspace from '../components/Workspace'
+import { EmptyState, LoadingCards, PageHeading } from '../components/ui'
 
-        console.log(result.data)
-        setReport(result.data)
+const Step3Report = lazy(() => import('../components/Step3Report'))
+
+function ReportContent({ id }) {
+  const [report, setReport] = useState(null)
+  const [status, setStatus] = useState('loading')
+  const [retry, setRetry] = useState(0)
+
+  useEffect(() => {
+    let active = true
+    async function fetchReport() {
+      try {
+        const result = await axios.get(ServerUrl + '/api/interview/report/' + id, { withCredentials: true })
+        if (active) setReport(result.data)
       } catch (error) {
-        console.log(error)
+        if (active) setStatus(error.response?.status === 404 ? 'missing' : 'error')
       }
     }
+    void fetchReport()
+    return () => { active = false }
+  }, [id, retry])
 
-    fetchReport()
-  },[id])
+  if (report) return <Suspense fallback={<LoadingCards label="Loading interview report" />}><Step3Report report={report} /></Suspense>
 
-
-    if (!report) {
-    return (
-      <div className="min-h-screen flex items-center justify-center">
-        <p className="text-gray-500 text-lg">
-          Loading Report...
-        </p>
-      </div>
-    );
-  }
-
-  return <Step3Report report={report}/>
+  return <>
+    <PageHeading title="Interview report" back={{ to: '/history', label: 'Interview history' }} />
+    {status === 'loading' ? <LoadingCards label="Loading interview report" />
+      : <EmptyState icon={CircleAlert} title={status === 'missing' ? 'Report not found' : 'Report is unavailable'} description={status === 'missing' ? 'Check your interview history for available reports.' : 'We couldn’t load this report. Please try again.'}
+          action={status === 'missing' ? <Link className="button button-secondary" to="/history">Interview history</Link> : <button className="button button-secondary" type="button" onClick={() => { setStatus('loading'); setRetry(value => value + 1) }}>Try again</button>} />}
+  </>
 }
 
-export default InterviewReport
+export default function InterviewReport() {
+  const { id } = useParams()
+  return <Workspace><ReportContent key={id} id={id} /></Workspace>
+}
