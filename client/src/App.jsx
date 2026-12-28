@@ -1,65 +1,43 @@
 import React from 'react'
+import { lazy, Suspense, useEffect } from 'react'
 import { Route, Routes } from 'react-router-dom'
 import Home from './pages/Home'
-import Auth from './pages/auth'
-import { useEffect } from 'react'
 import axios from 'axios'
 import { useDispatch } from 'react-redux'
 import { setUserData } from './redux/userSlice'
-import InterviewPage from './pages/InterviewPage'
-import InterviewHistory from './pages/InterviewHistory'
-import Pricing from './pages/Pricing'
-import InterviewReport from './pages/InterviewReport'
-
-export const ServerUrl  = import.meta.env.VITE_SERVER_URL || "http://13.211.215.48:8000"
-
-axios.interceptors.request.use((config) => {
-  const token = localStorage.getItem("interviewiq_token")
-  if (token) {
-    config.headers.Authorization = `Bearer ${token}`
-  }
-  return config
-})
+import { ServerUrl } from './config'
+const Auth = lazy(() => import('./pages/Auth'))
+const InterviewPage = lazy(() => import('./pages/InterviewPage'))
+const InterviewHistory = lazy(() => import('./pages/InterviewHistory'))
+const Pricing = lazy(() => import('./pages/Pricing'))
+const InterviewReport = lazy(() => import('./pages/InterviewReport'))
 
 function App() {
 
   const dispatch = useDispatch()
   useEffect(()=>{
-    const savedUser = localStorage.getItem("interviewiq_user")
-    if (savedUser) {
-      try {
-        dispatch(setUserData(JSON.parse(savedUser)))
-      } catch (e) {
-        console.error(e)
-      }
-    }
     const getUser = async () => {
       try {
         const result = await axios.get(ServerUrl + "/api/user/current-user", {withCredentials:true})
         dispatch(setUserData(result.data))
-        localStorage.setItem("interviewiq_user", JSON.stringify(result.data))
-      } catch (error) {
-        console.log(error)
-        if (!savedUser) {
-          dispatch(setUserData(null))
-        }
+      } catch {
+        dispatch(setUserData(null))
       }
     }
     getUser()
 
   },[dispatch])
   return (
-    <Routes>
-      <Route path='/' element={<Home/>}/>
-      <Route path='/auth' element={<Auth/>}/>
-      <Route path='/interview' element={<InterviewPage/>}/>
-      <Route path='/history' element={<InterviewHistory/>}/>
-      <Route path='/pricing' element={<Pricing/>}/>
-      <Route path='/report/:id' element={<InterviewReport/>}/>
-
-
-
-    </Routes>
+    <Suspense fallback={<div className="min-h-screen flex items-center justify-center text-gray-500">Loading…</div>}>
+      <Routes>
+        <Route path='/' element={<Home/>}/>
+        <Route path='/auth' element={<Auth/>}/>
+        <Route path='/interview' element={<InterviewPage/>}/>
+        <Route path='/history' element={<InterviewHistory/>}/>
+        <Route path='/pricing' element={<Pricing/>}/>
+        <Route path='/report/:id' element={<InterviewReport/>}/>
+      </Routes>
+    </Suspense>
   )
 }
 

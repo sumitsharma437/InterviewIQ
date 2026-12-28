@@ -1,6 +1,11 @@
 import mongoose from "mongoose";
 
 const userSchema = new mongoose.Schema({
+    firebaseUid: {
+        type: String,
+        unique: true,
+        sparse: true,
+    },
     name:{
         type:String,
         required:true
@@ -8,6 +13,8 @@ const userSchema = new mongoose.Schema({
     email:{
         type:String,
         unique:true,
+        lowercase:true,
+        trim:true,
         required:true
     },
     credits:{

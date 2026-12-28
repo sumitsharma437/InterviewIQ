@@ -9,7 +9,7 @@ import {
 } from "react-icons/fa";
 import { useState } from 'react';
 import axios from "axios"
-import { ServerUrl } from '../App';
+import { ServerUrl } from '../config';
 import { useDispatch, useSelector } from 'react-redux';
 import { setUserData } from '../redux/userSlice';
 function Step1SetUp({ onStart }) {
@@ -25,19 +25,19 @@ function Step1SetUp({ onStart }) {
     const [resumeText, setResumeText] = useState("");
     const [analysisDone, setAnalysisDone] = useState(false);
     const [analyzing, setAnalyzing] = useState(false);
+    const [errorMessage, setErrorMessage] = useState("");
 
 
     const handleUploadResume = async () => {
         if (!resumeFile || analyzing) return;
         setAnalyzing(true)
+        setErrorMessage("")
 
         const formdata = new FormData()
         formdata.append("resume", resumeFile)
 
         try {
             const result = await axios.post(ServerUrl + "/api/interview/resume", formdata, { withCredentials: true })
-
-            console.log(result.data)
 
             setRole(result.data.role || "");
             setExperience(result.data.experience || "");
@@ -46,27 +46,26 @@ function Step1SetUp({ onStart }) {
             setResumeText(result.data.resumeText || "");
             setAnalysisDone(true);
 
-            setAnalyzing(false);
-
         } catch (error) {
-            console.log(error)
-            setAnalyzing(false);
+            setErrorMessage(error.response?.data?.message || "Resume analysis failed. Please try again.")
+        } finally {
+            setAnalyzing(false)
         }
     }
 
     const handleStart = async () => {
         setLoading(true)
+        setErrorMessage("")
         try {
            const result = await axios.post(ServerUrl + "/api/interview/generate-questions" , {role, experience, mode , resumeText, projects, skills } , {withCredentials:true}) 
-           console.log(result.data)
            if(userData){
             dispatch(setUserData({...userData , credits:result.data.creditsLeft}))
            }
-           setLoading(false)
            onStart(result.data)
 
         } catch (error) {
-            console.log(error)
+            setErrorMessage(error.response?.data?.message || "Unable to start an interview. Please try again.")
+        } finally {
             setLoading(false)
         }
     }
@@ -185,7 +184,10 @@ function Step1SetUp({ onStart }) {
                                     accept="application/pdf"
                                     id="resumeUpload"
                                     className='hidden'
-                                    onChange={(e) => setResumeFile(e.target.files[0])} />
+                                    onChange={(e) => {
+                                        setResumeFile(e.target.files?.[0] || null)
+                                        setErrorMessage("")
+                                    }} />
 
                                 <p className='text-gray-600 font-medium'>
                                     {resumeFile ? resumeFile.name : "Click to upload resume (Optional)"}
@@ -259,6 +261,7 @@ function Step1SetUp({ onStart }) {
 
 
                         </motion.button>
+                        {errorMessage && <p role="alert" className="text-sm text-red-600">{errorMessage}</p>}
                     </div>
 
                 </motion.div>

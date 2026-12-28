@@ -1,10 +1,13 @@
-import dotenv from "dotenv"
-dotenv.config()
 import Razorpay from "razorpay"
 
-const razorpay = new Razorpay({
-  key_id: process.env.RAZORPAY_KEY_ID,
-  key_secret: process.env.RAZORPAY_KEY_SECRET,
-});
+const getRazorpayClient = () => {
+    const keyId = process.env.RAZORPAY_KEY_ID
+    const keySecret = process.env.RAZORPAY_KEY_SECRET
+    if (!keyId || !keySecret) {
+        throw new Error("Razorpay credentials are not configured.")
+    }
 
-export default razorpay
+    return new Razorpay({ key_id: keyId, key_secret: keySecret })
+}
+
+export default getRazorpayClient
