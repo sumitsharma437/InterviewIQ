@@ -1,118 +1,51 @@
-import React, { useEffect, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
-import axios from "axios"
-import { ServerUrl } from '../config'
-import { FaArrowLeft } from 'react-icons/fa'
-function InterviewHistory() {
-    const [interviews, setInterviews] = useState([])
-    const navigate = useNavigate()
+import { useEffect, useState } from 'react'
+import { Link } from 'react-router-dom'
+import { ArrowRight, CalendarDays, ChevronRight, CircleAlert, History, Mic } from 'lucide-react'
+import axios from 'axios'
+import { isSignedOut, ServerUrl } from '../utils/api'
+import Workspace from '../components/Workspace'
+import { EmptyState, LoadingCards, PageHeading } from '../components/ui'
 
-    useEffect(() => {
-        const getMyInterviews = async () => {
-            try {
-                const result = await axios.get(ServerUrl + "/api/interview/get-interview", { withCredentials: true })
+export default function InterviewHistory() {
+  const [interviews, setInterviews] = useState([])
+  const [status, setStatus] = useState('loading')
+  const [retry, setRetry] = useState(0)
 
-                setInterviews(result.data)
+  useEffect(() => {
+    let active = true
+    async function getMyInterviews() {
+      try {
+        const result = await axios.get(ServerUrl + '/api/interview/get-interview', { withCredentials: true })
+        if (!active) return
+        setInterviews(result.data)
+        setStatus('ready')
+      } catch (error) {
+        if (active) setStatus(isSignedOut(error) ? 'signed-out' : 'error')
+      }
+    }
+    void getMyInterviews()
+    return () => { active = false }
+  }, [retry])
 
-            } catch (error) {
-                console.log(error)
-            }
-
-        }
-
-        getMyInterviews()
-
-    }, [])
-
-
-    return (
-        <div className='min-h-screen bg-linear-to-br from-gray-50 to-emerald-50 py-10' >
-            <div className='w-[90vw] lg:w-[70vw] max-w-[90%] mx-auto'>
-
-                <div className='mb-10 w-full flex items-start gap-4 flex-wrap'>
-                    <button
-                        onClick={() => navigate("/")}
-                        className='mt-1 p-3 rounded-full bg-white shadow hover:shadow-md transition'><FaArrowLeft className='text-gray-600' /></button>
-
-                    <div>
-                        <h1 className='text-3xl font-bold flex-nowrap text-gray-800'>
-                            Interview History
-                        </h1>
-                        <p className='text-gray-500 mt-2'>
-                            Track your past interviews and performance reports
-                        </p>
-
-                    </div>
-                </div>
-
-
-                {interviews.length === 0 ?
-                    <div className='bg-white p-10 rounded-2xl shadow text-center'>
-                        <p className='text-gray-500'>
-                            No interviews found. Start your first interview.
-                        </p>
-
-                    </div>
-
-                    :
-
-                    <div className='grid gap-6'>
-                        {interviews.map((item, index) => (
-                            <div key={index}
-                            onClick={()=>navigate(`/report/${item._id}`)}
-                             className='bg-white p-6 rounded-2xl shadow-md hover:shadow-xl transition-all duration-300 cursor-pointer border border-gray-100'>
-                                <div className='flex flex-col md:flex-row md:items-center md:justify-between gap-4'>
-                                    <div>
-                                        <h3 className="text-lg font-semibold text-gray-800">
-                                            {item.role}
-                                        </h3>
-
-                                        <p className="text-gray-500 text-sm mt-1">
-                                            {item.experience} • {item.mode}
-                                        </p>
-
-                                        <p className="text-xs text-gray-400 mt-2">
-                                            {new Date(item.createdAt).toLocaleDateString()}
-                                        </p>
-                                    </div>
-
-                                    <div className='flex items-center gap-6'>
-
-                                        {/* SCORE */}
-                                        <div className="text-right">
-                                            <p className="text-xl font-bold text-emerald-600">
-                                                {item.finalScore || 0}/10
-                                            </p>
-                                            <p className="text-xs text-gray-400">
-                                                Overall Score
-                                            </p>
-                                        </div>
-
-                                        {/* STATUS BADGE */}
-                                        <span
-                                            className={`px-4 py-1 rounded-full text-xs font-medium ${item.status === "completed"
-                                                    ? "bg-emerald-100 text-emerald-700"
-                                                    : "bg-yellow-100 text-yellow-700"
-                                                }`}
-                                        >
-                                            {item.status}
-                                        </span>
-
-
-                                    </div>
-                                </div>
-
-                            </div>
-
-                        ))
-                        }
-
-                    </div>
-                }
-            </div>
-
-        </div>
-    )
+  return <Workspace>
+    <PageHeading title="Interview history" description="Review past sessions, scores, and feedback." back={{ to: '/', label: 'Overview' }} action={<Link className="button button-primary" to="/interview"><Mic size={17} /> Start Interview</Link>} />
+    {status === 'loading' && <LoadingCards label="Loading interview history" />}
+    {status === 'error' && <EmptyState icon={CircleAlert} title="History is unavailable" description="We couldn’t load your interviews. Please try again." action={<button className="button button-secondary" type="button" onClick={() => { setStatus('loading'); setRetry(value => value + 1) }}>Try again</button>} />}
+    {status === 'signed-out' && <EmptyState icon={History} title="Sign in to see your history" description="Your previous interviews are linked to your account." action={<Link className="button button-primary" to="/auth">Sign in <ArrowRight size={16} /></Link>} />}
+    {status === 'ready' && (interviews.length === 0
+      ? <EmptyState icon={History} title="No interviews yet" description="Your first session and performance report will appear here." action={<Link className="button button-secondary" to="/interview">Start your first interview <ArrowRight size={16} /></Link>} />
+      : <section className="panel history-list" aria-label="Interview sessions">
+        <header className="history-list-header"><h2>Sessions</h2><span className="pill">{interviews.length} {interviews.length === 1 ? 'interview' : 'interviews'}</span></header>
+        <ul>{interviews.map(item => <li key={item._id}>
+          <Link to={`/report/${item._id}`} className="history-row">
+            <span className="feature-icon"><Mic size={19} /></span>
+            <div className="history-role"><h3>{item.role}</h3><span>{item.experience} · {item.mode}</span></div>
+            <span className="history-date"><CalendarDays size={15} /> {new Date(item.createdAt).toLocaleDateString()}</span>
+            <span className={`pill history-status ${item.status === 'completed' ? 'pill-success' : 'pill-warning'}`}>{item.status}</span>
+            <div className="history-score"><strong>{item.finalScore || 0}<small>/10</small></strong><span>Overall score</span></div>
+            <ChevronRight className="history-arrow" size={18} />
+          </Link>
+        </li>)}</ul>
+      </section>)}
+  </Workspace>
 }
-
-export default InterviewHistory
